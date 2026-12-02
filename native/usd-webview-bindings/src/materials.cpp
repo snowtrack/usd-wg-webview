@@ -1310,13 +1310,10 @@ _ExtractMaterial(
         materialValue.set("shaderId", shaderId.GetString());
     }
 
-    if (materialPrim) {
-        _ExtractTexturesFromShaderDescendants(materialPrim, packageRootPath, materialValue);
-    }
-
     if (shader) {
         emscripten::val materialX = _ReadMaterialXAsset(shader, packageRootPath);
         if (!materialX.isUndefined()) {
+            _ExtractTexturesFromShaderDescendants(materialPrim, packageRootPath, materialValue);
             _AttachMaterialTextureResources(materialValue, materialX);
             materialValue.set("materialX", materialX);
             return materialValue;
@@ -1325,6 +1322,7 @@ _ExtractMaterial(
 
     emscripten::val materialX = _ReadMaterialXAssetFromMaterialPrim(materialPrim, packageRootPath);
     if (!materialX.isUndefined()) {
+        _ExtractTexturesFromShaderDescendants(materialPrim, packageRootPath, materialValue);
         _AttachMaterialTextureResources(materialValue, materialX);
         materialValue.set("materialX", materialX);
         return materialValue;
@@ -1332,6 +1330,7 @@ _ExtractMaterial(
 
     emscripten::val inlineMaterialX = _BuildInlineMaterialXAsset(materialPrim);
     if (!inlineMaterialX.isUndefined()) {
+        _ExtractTexturesFromShaderDescendants(materialPrim, packageRootPath, materialValue);
         _AttachMaterialTextureResources(materialValue, inlineMaterialX);
         materialValue.set("materialX", inlineMaterialX);
         return materialValue;
