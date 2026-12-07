@@ -1176,6 +1176,38 @@ _ExtractTexturesFromShaderDescendants(
     const std::string& packageRootPath,
     emscripten::val& materialValue)
 {
+    // A texture wired directly only to non-colour inputs of shaders in the
+    // material never becomes the diffuse texture, even with an rgb output.
+    // A texture that also feeds a colour input (rgb to diffuse, a to opacity)
+    // stays eligible.
+    static const char* kNonColorInputs[] = {
+        "normal", "roughness", "metallic", "occlusion", "opacity",
+        "clearcoat", "clearcoatRoughness", "displacement",
+        "specular_roughness", "metalness", "coat", "coat_roughness",
+    };
+    static const char* kColorInputs[] = {
+        "diffuseColor", "emissiveColor", "specularColor",
+        "base_color", "emission_color",
+    };
+    std::unordered_set<std::string> nonColorTexturePaths;
+    std::unordered_set<std::string> colorTexturePaths;
+    for (const UsdPrim& shaderPrim : UsdPrimRange(root)) {
+        for (const char* inputName : kNonColorInputs) {
+            UsdPrim source = _GetConnectedSourcePrim(
+                shaderPrim.GetAttribute(TfToken(std::string("inputs:") + inputName)));
+            if (source) {
+                nonColorTexturePaths.insert(source.GetPath().GetString());
+            }
+        }
+        for (const char* inputName : kColorInputs) {
+            UsdPrim source = _GetConnectedSourcePrim(
+                shaderPrim.GetAttribute(TfToken(std::string("inputs:") + inputName)));
+            if (source) {
+                colorTexturePaths.insert(source.GetPath().GetString());
+            }
+        }
+    }
+
     for (const UsdPrim& child : UsdPrimRange(root)) {
         if (child == root) continue;
 
@@ -1221,7 +1253,13 @@ _ExtractTexturesFromShaderDescendants(
             lower.find("albedo") != std::string::npos ||
             lower.find("basecolor") != std::string::npos;
 
-        if ((hasRgbOutput || nameIsColor) && materialValue["diffuseTexture"].isUndefined()) {
+        const std::string childPath = child.GetPath().GetString();
+        const bool feedsNonColorInput =
+            nonColorTexturePaths.count(childPath) > 0 &&
+            colorTexturePaths.count(childPath) == 0;
+
+        if ((hasRgbOutput || nameIsColor) && !feedsNonColorInput &&
+            materialValue["diffuseTexture"].isUndefined()) {
             materialValue.set("diffuseTexture", texture);
         } else if ((lower.find("clearcoat") != std::string::npos &&
                     lower.find("rough") != std::string::npos) &&
@@ -1310,10 +1348,13 @@ _ExtractMaterial(
         materialValue.set("shaderId", shaderId.GetString());
     }
 
+    if (materialPrim) {
+        _ExtractTexturesFromShaderDescendants(materialPrim, packageRootPath, materialValue);
+    }
+
     if (shader) {
         emscripten::val materialX = _ReadMaterialXAsset(shader, packageRootPath);
         if (!materialX.isUndefined()) {
-            _ExtractTexturesFromShaderDescendants(materialPrim, packageRootPath, materialValue);
             _AttachMaterialTextureResources(materialValue, materialX);
             materialValue.set("materialX", materialX);
             return materialValue;
@@ -1322,7 +1363,6 @@ _ExtractMaterial(
 
     emscripten::val materialX = _ReadMaterialXAssetFromMaterialPrim(materialPrim, packageRootPath);
     if (!materialX.isUndefined()) {
-        _ExtractTexturesFromShaderDescendants(materialPrim, packageRootPath, materialValue);
         _AttachMaterialTextureResources(materialValue, materialX);
         materialValue.set("materialX", materialX);
         return materialValue;
@@ -1330,7 +1370,6 @@ _ExtractMaterial(
 
     emscripten::val inlineMaterialX = _BuildInlineMaterialXAsset(materialPrim);
     if (!inlineMaterialX.isUndefined()) {
-        _ExtractTexturesFromShaderDescendants(materialPrim, packageRootPath, materialValue);
         _AttachMaterialTextureResources(materialValue, inlineMaterialX);
         materialValue.set("materialX", inlineMaterialX);
         return materialValue;
@@ -1388,18 +1427,12 @@ _ExtractMaterial(
         { "opacity",            "opacityTexture"            },
     };
 
-    bool foundTexture = false;
     for (const auto& slot : kTextureSlots) {
         emscripten::val texture = _TryExtractTexture(
             shader, shaderPrim, TfToken(slot.inputName), packageRootPath);
         if (!texture.isUndefined()) {
             materialValue.set(slot.resultKey, texture);
-            foundTexture = true;
         }
-    }
-
-    if (!foundTexture && materialPrim && materialValue["diffuseTexture"].isUndefined()) {
-        _ExtractTexturesFromShaderDescendants(materialPrim, packageRootPath, materialValue);
     }
 
     return materialValue;
