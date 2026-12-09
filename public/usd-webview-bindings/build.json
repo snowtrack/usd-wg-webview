@@ -1,5 +1,5 @@
 {
-  "buildId": "wasm32-c1f797637ef9",
+  "buildId": "wasm32-c6548df80b9a",
   "architecture": "wasm32",
   "artifacts": {
     "usdWebViewBindingsModule.js": {
@@ -7,8 +7,8 @@
       "sha256": "011f27a88ac2f3bb5b6042ab8edf8b386e2dd2dd43819adc827d04b7e6994751"
     },
     "usdWebViewBindingsModule.wasm": {
-      "bytes": 19933986,
-      "sha256": "fb19d2d42b550966e029eac2eb0b3ed9e34f153efd083c3efe048590a7a9eaad"
+      "bytes": 19939749,
+      "sha256": "d8e67c47d460d9028c79d39b4dab0ad718fed4e98e5a78295f9328b4845f54f7"
     }
   }
 }

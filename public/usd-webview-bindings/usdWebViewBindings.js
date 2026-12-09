@@ -1,5 +1,5 @@
-const _wasmBuildId = "wasm32-c1f797637ef9"; // stamped by tools/native-build/stamp-build.mjs
-const _wrapperBuildId = "wasm32-c1f797637ef9";
+const _wasmBuildId = "wasm32-c6548df80b9a"; // stamped by tools/native-build/stamp-build.mjs
+const _wrapperBuildId = "wasm32-c6548df80b9a";
 
 function normalizePath(path) {
   return `/${String(path).replace(/^\/+/, "")}`;

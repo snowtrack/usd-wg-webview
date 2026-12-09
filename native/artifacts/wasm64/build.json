@@ -1,13 +1,13 @@
 {
-  "buildId": "experiment-c9f1aa9a30b5",
+  "buildId": "experiment-da7624805561",
   "artifacts": {
     "usdWebViewBindingsModule.js": {
       "bytes": 143872,
       "sha256": "057a54dfa6b820ba2248e97175e0faa3d358f956a5e79080bb747da9783e3847"
     },
     "usdWebViewBindingsModule.wasm": {
-      "bytes": 20581618,
-      "sha256": "919d994265abaff81dbd5a9da5b120bb26b8780dd5799003e0b4c25a273d1ab7"
+      "bytes": 20588866,
+      "sha256": "0396ad76a5cdd6720c8a7df8ebf4dfbeba32e8be4241197481e22a6341a09c1e"
     }
   }
 }
