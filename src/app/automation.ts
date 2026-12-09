@@ -2,6 +2,9 @@ import { runtime, state } from "./appState";
 import { sampleAnimationFrame, updatePlaybarScrubber } from "./animation";
 import { loadAutomationManifestStage } from "./loadOrchestrator";
 import { applyStageEdit } from "./stageEdits";
+import { notifyAutomationChange, onAutomationChange, type AutomationChange } from "./changeEvents";
+import { clearSelectedPrim, selectPrimByPath } from "./sceneGraphPanel";
+import type { PrimAttribute, SceneGraphPrim, StageSummary } from "../usd/types";
 import { selectCamera } from "./cameras";
 import type { ReferenceCaptureOptions, ViewportDebugMaterialInfo } from "../viewer/ThreeViewport";
 import type { SplatViewOptions } from "../viewer/GaussianSplatRenderer";
@@ -40,6 +43,13 @@ export type AutomationApi = {
   getViewportDebugMaterialInfo(): ViewportDebugMaterialInfo[];
   getSplatStats(): ReturnType<typeof state.viewport.getSplatStats>;
   setSplatOptions(options: SplatViewOptions): void;
+  // Read API for a host page. Every value is plain data that postMessage can copy.
+  getStageSummary(): StageSummary | null;
+  getSceneGraph(): SceneGraphPrim[];
+  getPrimAttributes(primPath: string): PrimAttribute[];
+  getSelectedPrim(): string | null;
+  selectPrim(path: string | null): boolean;
+  onChange(listener: (change: AutomationChange) => void): () => void;
 };
 
 declare global {
@@ -77,6 +87,9 @@ export function setAutomationState(
   };
   for (const listener of automationListeners) {
     listener(automationState);
+  }
+  if (automationState.state === "ready") {
+    notifyAutomationChange("stage");
   }
 }
 
@@ -211,4 +224,38 @@ window.__USD_WEBVIEW_AUTOMATION__ = {
   setSplatOptions(options) {
     state.viewport.setSplatViewOptions(options);
   },
+  // The summary leaves out the environment textures, which hold image bytes.
+  getStageSummary(): StageSummary | null {
+    const summary = state.currentStageSummary;
+    if (!summary) {
+      return null;
+    }
+    const { environment, ...rest } = summary;
+    if (!environment) {
+      return { ...rest };
+    }
+    const { texture: _texture, materialXIrradianceTexture: _irradiance, ...environmentFields } = environment;
+    return { ...rest, environment: environmentFields as StageSummary["environment"] };
+  },
+  getSceneGraph(): SceneGraphPrim[] {
+    return state.allPrims.map((prim) => ({ ...prim }));
+  },
+  getPrimAttributes(primPath: string): PrimAttribute[] {
+    return runtime.getPrimAttributes(primPath);
+  },
+  getSelectedPrim(): string | null {
+    return state.selectedPrimPath;
+  },
+  selectPrim(path: string | null): boolean {
+    if (path === null) {
+      clearSelectedPrim();
+      return true;
+    }
+    if (!state.allPrims.some((prim) => prim.path === path)) {
+      return false;
+    }
+    selectPrimByPath(path);
+    return true;
+  },
+  onChange: onAutomationChange,
 };

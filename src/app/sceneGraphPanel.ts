@@ -3,6 +3,7 @@ import { runtime, state } from "./appState";
 import { attrList, attrPrimPath, escHtml, sceneGraphList } from "./dom";
 import { renderAttributes } from "./attributesPanel";
 import { applyStageEdit } from "./stageEdits";
+import { notifyAutomationChange } from "./changeEvents";
 
 function isAncestorCollapsed(path: string): boolean {
   const parts = path.split("/").filter(Boolean);
@@ -68,6 +69,16 @@ export function clearSceneGraph(): void {
   attrList.innerHTML = '<p class="sg-empty">Select a prim to inspect</p>';
   attrPrimPath.textContent = "";
   state.viewport.setSelectedPrim(null);
+  notifyAutomationChange("selection");
+}
+
+export function clearSelectedPrim(): void {
+  state.selectedPrimPath = null;
+  sceneGraphList.querySelectorAll(".sg-item").forEach((el) => el.classList.remove("sg-selected"));
+  attrList.innerHTML = '<p class="sg-empty">Select a prim to inspect</p>';
+  attrPrimPath.textContent = "";
+  state.viewport.setSelectedPrim(null);
+  notifyAutomationChange("selection");
 }
 
 export function selectPrimByPath(path: string): void {
@@ -87,6 +98,7 @@ export function selectPrimByPath(path: string): void {
 
   renderAttributes(path, runtime.getPrimAttributes(path));
   state.viewport.setSelectedPrim(path);
+  notifyAutomationChange("selection");
 }
 
 sceneGraphList.addEventListener("click", (e) => {

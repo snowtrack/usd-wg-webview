@@ -3,6 +3,7 @@ import { attrList, attrPrimPath } from "./dom";
 import { waitForUiPaint } from "./automation";
 import { renderAttributes } from "./attributesPanel";
 import { renderSceneGraph } from "./sceneGraphPanel";
+import { notifyAutomationChange } from "./changeEvents";
 import { refreshCameras } from "./cameras";
 import { setStatus } from "./statusBar";
 import { assetLabel, collectRendererStats, renderStageSummary } from "./summaries";
@@ -50,9 +51,11 @@ export async function applyStageEdit(
       state.selectedPrimPath = null;
       attrList.innerHTML = '<p class="sg-empty">Select a prim to inspect</p>';
       attrPrimPath.textContent = "";
+      notifyAutomationChange("selection");
     }
   }
   setStatus("Ready", false);
+  notifyAutomationChange("stage");
 }
 
 export async function applyLightAttributeEdit(refreshAttributes = true): Promise<void> {

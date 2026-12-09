@@ -1,15 +1,12 @@
 import { state } from "./appState";
 import {
   app,
-  attrList,
-  attrPrimPath,
-  sceneGraphList,
   statsPanel,
   tutorialOverlay,
   viewportElement,
 } from "./dom";
 import { closeMenus } from "./menus";
-import { selectPrimByPath } from "./sceneGraphPanel";
+import { clearSelectedPrim, selectPrimByPath } from "./sceneGraphPanel";
 
 // --- Keyboard shortcuts ---
 document.addEventListener("keydown", (e) => {
@@ -45,11 +42,7 @@ viewportElement.addEventListener("mouseup", (e) => {
     selectPrimByPath(path);
   } else {
     // click on empty space — deselect
-    state.selectedPrimPath = null;
-    sceneGraphList.querySelectorAll(".sg-item").forEach((el) => el.classList.remove("sg-selected"));
-    attrList.innerHTML = '<p class="sg-empty">Select a prim to inspect</p>';
-    attrPrimPath.textContent = "";
-    state.viewport.setSelectedPrim(null);
+    clearSelectedPrim();
   }
 });
 
