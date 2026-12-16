@@ -933,4 +933,165 @@ ExtractMaterialPayloads(const std::string& stagePath)
     return payloads;
 }
 
+void
+_AddUsedFile(
+    emscripten::val& result,
+    std::set<std::pair<std::string, std::string>>& seen,
+    const SdfLayerHandle& layer,
+    const std::string& assetPath,
+    const std::string& role)
+{
+    if (assetPath.empty()) {
+        return;
+    }
+    const std::string anchoredPath = SdfComputeAssetPathRelativeToLayer(layer, assetPath);
+    if (!seen.insert({role, anchoredPath}).second) {
+        return;
+    }
+    emscripten::val entry = emscripten::val::object();
+    entry.set("path", assetPath);
+    entry.set("anchoredPath", anchoredPath);
+    entry.set("resolvedPath", ArGetResolver().Resolve(anchoredPath).GetPathString());
+    entry.set("role", role);
+    entry.set("layerIdentifier", _GetLayerIdentifier(layer));
+    result.call<void>("push", entry);
+}
+
+// The files the loaded layers name: sublayers, references, payloads and asset-valued attributes
+// with a default value (textures). An unloaded payload is listed, but the files inside it are not.
+// `resolvedPath` is empty when the file cannot be resolved.
+emscripten::val
+GetUsedFiles(const std::string& stagePath)
+{
+    emscripten::val result = emscripten::val::array();
+    UsdStageRefPtr stage = _GetOrOpenStage(stagePath);
+    if (!stage) {
+        return result;
+    }
+
+    std::set<std::pair<std::string, std::string>> seen;
+    for (const SdfLayerHandle& layer : stage->GetUsedLayers()) {
+        if (layer->IsAnonymous()) {
+            continue;
+        }
+        for (const std::string& assetPath : layer->GetSubLayerPaths()) {
+            _AddUsedFile(result, seen, layer, assetPath, "Sublayer");
+        }
+        layer->Traverse(SdfPath::AbsoluteRootPath(), [&](const SdfPath& path) {
+            const SdfPrimSpecHandle prim = TfDynamic_cast<SdfPrimSpecHandle>(layer->GetObjectAtPath(path));
+            if (!prim) {
+                return;
+            }
+            for (const SdfReference& reference : prim->GetReferenceList().GetAddedOrExplicitItems()) {
+                _AddUsedFile(result, seen, layer, reference.GetAssetPath(), "Reference");
+            }
+            for (const SdfPayload& payload : prim->GetPayloadList().GetAddedOrExplicitItems()) {
+                _AddUsedFile(result, seen, layer, payload.GetAssetPath(), "Payload");
+            }
+            for (const SdfPropertySpecHandle& property : prim->GetProperties()) {
+                const SdfAttributeSpecHandle attribute = TfDynamic_cast<SdfAttributeSpecHandle>(property);
+                if (!attribute) {
+                    continue;
+                }
+                const VtValue value = attribute->GetDefaultValue();
+                if (value.IsHolding<SdfAssetPath>()) {
+                    _AddUsedFile(result, seen, layer, value.UncheckedGet<SdfAssetPath>().GetAssetPath(), "Texture");
+                } else if (value.IsHolding<VtArray<SdfAssetPath>>()) {
+                    for (const SdfAssetPath& assetPath : value.UncheckedGet<VtArray<SdfAssetPath>>()) {
+                        _AddUsedFile(result, seen, layer, assetPath.GetAssetPath(), "Texture");
+                    }
+                }
+            }
+        });
+    }
+    return result;
+}
+
+std::string
+_ArcTypeName(PcpArcType arcType)
+{
+    switch (arcType) {
+        case PcpArcTypeRoot: return "Root";
+        case PcpArcTypeInherit: return "Inherit";
+        case PcpArcTypeVariant: return "Variant";
+        case PcpArcTypeRelocate: return "Relocate";
+        case PcpArcTypeReference: return "Reference";
+        case PcpArcTypePayload: return "Payload";
+        case PcpArcTypeSpecialize: return "Specialize";
+    }
+    return "Root";
+}
+
+// The prim specs that give values to the prim, strongest first, each with the arc it came through.
+// `propertyNames` are the properties that spec authors; `specifier` and `typeName` say what the spec is.
+emscripten::val
+GetPrimStack(const std::string& stagePath, const std::string& primPath)
+{
+    emscripten::val result = emscripten::val::array();
+    UsdStageRefPtr stage = _GetOrOpenStage(stagePath);
+    if (!stage) {
+        return result;
+    }
+    const UsdPrim prim = stage->GetPrimAtPath(SdfPath(primPath));
+    if (!prim) {
+        return result;
+    }
+    for (const PcpNodeRef& node : prim.GetPrimIndex().GetNodeRange()) {
+        if (node.IsInert() || !node.CanContributeSpecs()) {
+            continue;
+        }
+        for (const SdfLayerRefPtr& layer : node.GetLayerStack()->GetLayers()) {
+            const SdfPrimSpecHandle spec = layer->GetPrimAtPath(node.GetPath());
+            if (!spec) {
+                continue;
+            }
+            emscripten::val propertyNames = emscripten::val::array();
+            for (const SdfPropertySpecHandle& property : spec->GetProperties()) {
+                propertyNames.call<void>("push", property->GetName());
+            }
+            emscripten::val entry = emscripten::val::object();
+            entry.set("arcType", _ArcTypeName(node.GetArcType()));
+            entry.set("layerIdentifier", _GetLayerIdentifier(layer));
+            entry.set("specPath", spec->GetPath().GetString());
+            entry.set("propertyNames", propertyNames);
+            // `def`, `over` or `class`, and the type name ("" when the spec sets none).
+            entry.set("specifier", spec->GetSpecifier() == SdfSpecifierDef ? "def" : spec->GetSpecifier() == SdfSpecifierClass ? "class" : "over");
+            entry.set("typeName", spec->GetTypeName().GetString());
+            result.call<void>("push", entry);
+        }
+    }
+    return result;
+}
+
+// The property specs of one property, strongest first. `wins` marks the first spec that authors a
+// value (a default, time samples or relationship targets): the one USD takes the value from.
+emscripten::val
+GetPropertyStack(const std::string& stagePath, const std::string& primPath, const std::string& propertyName)
+{
+    emscripten::val result = emscripten::val::array();
+    UsdStageRefPtr stage = _GetOrOpenStage(stagePath);
+    if (!stage) {
+        return result;
+    }
+    const UsdPrim prim = stage->GetPrimAtPath(SdfPath(primPath));
+    const UsdProperty property = prim ? prim.GetProperty(TfToken(propertyName)) : UsdProperty();
+    if (!property) {
+        return result;
+    }
+    bool winnerFound = false;
+    for (const SdfPropertySpecHandle& spec : property.GetPropertyStack(UsdTimeCode::Default())) {
+        const bool hasValue = spec->HasField(SdfFieldKeys->Default) ||
+                              spec->HasField(SdfFieldKeys->TimeSamples) ||
+                              spec->HasField(SdfFieldKeys->TargetPaths);
+        emscripten::val entry = emscripten::val::object();
+        entry.set("layerIdentifier", _GetLayerIdentifier(spec->GetLayer()));
+        entry.set("specPath", spec->GetPath().GetString());
+        entry.set("hasValue", hasValue);
+        entry.set("wins", hasValue && !winnerFound);
+        winnerFound = winnerFound || hasValue;
+        result.call<void>("push", entry);
+    }
+    return result;
+}
+
 } // namespace usdwebview

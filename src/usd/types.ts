@@ -273,6 +273,31 @@ export type StageCameraSample = {
   far: number;
 };
 
+/** One file a loaded layer names. `resolvedPath` is empty when the file cannot be resolved. */
+export type UsedFile = {
+  path: string;
+  anchoredPath: string;
+  resolvedPath: string;
+  role: "Sublayer" | "Reference" | "Payload" | "Texture";
+  layerIdentifier: string;
+};
+
+/** One prim spec that gives values to a prim, strongest first, with the arc it came through. */
+export type PrimStackEntry = {
+  arcType: "Root" | "Inherit" | "Variant" | "Relocate" | "Reference" | "Payload" | "Specialize";
+  layerIdentifier: string;
+  specPath: string;
+  propertyNames: string[];
+};
+
+/** One property spec of a property, strongest first. `wins` marks the spec USD takes the value from. */
+export type PropertyStackEntry = {
+  layerIdentifier: string;
+  specPath: string;
+  hasValue: boolean;
+  wins: boolean;
+};
+
 export type PrimAttribute = {
   name: string;
   typeName: string;
@@ -298,6 +323,9 @@ export type UsdWebViewBindings = {
   getStageCameras?: (stagePath: string) => StageCamera[];
   sampleStageCamera?: (stagePath: string, cameraPath: string, timeCode: number) => StageCameraSample | null;
   getPrimAttributes?: (stagePath: string, primPath: string) => PrimAttribute[];
+  getUsedFiles?: (stagePath: string) => UsedFile[];
+  getPrimStack?: (stagePath: string, primPath: string) => PrimStackEntry[];
+  getPropertyStack?: (stagePath: string, primPath: string, propertyName: string) => PropertyStackEntry[];
   setPrimAttribute?: (stagePath: string, primPath: string, attrName: string, value: string) => boolean;
   setVariantSelection?: (stagePath: string, primPath: string, variantSetName: string, selection: string) => boolean;
   setPayloadLoaded?: (stagePath: string, primPath: string, loaded: boolean) => boolean;

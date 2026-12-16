@@ -21,6 +21,7 @@ interface PickSelection {
 export class PickingController {
   private readonly raycaster = new Raycaster();
   private readonly highlightedMeshes = new Set<Mesh>();
+  private readonly changeTintedMeshes = new Set<Mesh>();
   private selectedInstance: PickSelection | null = null;
   private selectedInstanceOverlays: Mesh[] = [];
 
@@ -80,6 +81,50 @@ export class PickingController {
     }
   }
 
+  // Tints every mesh under each path with the group's emissive colour; an empty list clears all tints.
+  setChangeTints(groups: Array<{ paths: string[]; color: number }>): void {
+    for (const mesh of this.changeTintedMeshes) {
+      this.clearChangeTint(mesh);
+    }
+    this.changeTintedMeshes.clear();
+    for (const group of groups) {
+      for (const primPath of group.paths) {
+        const prefix = primPath + "/";
+        for (const [path, mesh] of this.meshByPath) {
+          if (path === primPath || path.startsWith(prefix)) {
+            this.applyChangeTint(mesh, group.color);
+            this.changeTintedMeshes.add(mesh);
+          }
+        }
+      }
+    }
+  }
+
+  private applyChangeTint(mesh: Mesh, color: number): void {
+    const materials = this.getEmissiveMaterials(mesh);
+    if (!mesh.userData.changeEmissive) {
+      mesh.userData.changeEmissive = materials.map((mat) => mat.emissive.clone());
+    }
+    for (const mat of materials) {
+      mat.emissive.set(color);
+      mat.needsUpdate = true;
+    }
+  }
+
+  private clearChangeTint(mesh: Mesh): void {
+    const materials = this.getEmissiveMaterials(mesh);
+    const saved = mesh.userData.changeEmissive as Color[] | undefined;
+    if (saved) {
+      for (let index = 0; index < materials.length; ++index) {
+        if (saved[index]) {
+          materials[index].emissive.copy(saved[index]);
+          materials[index].needsUpdate = true;
+        }
+      }
+      mesh.userData.changeEmissive = null;
+    }
+  }
+
   isHighlighted(mesh: Mesh): boolean {
     return this.highlightedMeshes.has(mesh);
   }
@@ -87,11 +132,13 @@ export class PickingController {
   // Drop bookkeeping for a mesh removed from the scene.
   forgetMesh(mesh: Mesh): void {
     this.highlightedMeshes.delete(mesh);
+    this.changeTintedMeshes.delete(mesh);
   }
 
   // Reset all selection state across a stage swap.
   clearStageState(): void {
     this.highlightedMeshes.clear();
+    this.changeTintedMeshes.clear();
     this.selectedInstance = null;
     this.clearSelectedInstanceOverlays();
   }

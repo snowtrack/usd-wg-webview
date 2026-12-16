@@ -4,7 +4,7 @@ import { loadAutomationManifestStage } from "./loadOrchestrator";
 import { applyStageEdit } from "./stageEdits";
 import { notifyAutomationChange, onAutomationChange, type AutomationChange } from "./changeEvents";
 import { clearSelectedPrim, selectPrimByPath } from "./sceneGraphPanel";
-import type { PrimAttribute, SceneGraphPrim, StageSummary } from "../usd/types";
+import type { PrimAttribute, PrimStackEntry, PropertyStackEntry, SceneGraphPrim, StageSummary, UsedFile } from "../usd/types";
 import { selectCamera } from "./cameras";
 import type { ReferenceCaptureOptions, ViewportDebugMaterialInfo } from "../viewer/ThreeViewport";
 import type { SplatViewOptions } from "../viewer/GaussianSplatRenderer";
@@ -47,8 +47,12 @@ export type AutomationApi = {
   getStageSummary(): StageSummary | null;
   getSceneGraph(): SceneGraphPrim[];
   getPrimAttributes(primPath: string): PrimAttribute[];
+  getUsedFiles(): UsedFile[];
+  getPrimStack(primPath: string): PrimStackEntry[];
+  getPropertyStack(primPath: string, propertyName: string): PropertyStackEntry[];
   getSelectedPrim(): string | null;
   selectPrim(path: string | null): boolean;
+  setChangeTints(groups: Array<{ paths: string[]; color: number }>): void;
   onChange(listener: (change: AutomationChange) => void): () => void;
 };
 
@@ -243,6 +247,15 @@ window.__USD_WEBVIEW_AUTOMATION__ = {
   getPrimAttributes(primPath: string): PrimAttribute[] {
     return runtime.getPrimAttributes(primPath);
   },
+  getUsedFiles(): UsedFile[] {
+    return runtime.getUsedFiles();
+  },
+  getPrimStack(primPath: string): PrimStackEntry[] {
+    return runtime.getPrimStack(primPath);
+  },
+  getPropertyStack(primPath: string, propertyName: string): PropertyStackEntry[] {
+    return runtime.getPropertyStack(primPath, propertyName);
+  },
   getSelectedPrim(): string | null {
     return state.selectedPrimPath;
   },
@@ -256,6 +269,9 @@ window.__USD_WEBVIEW_AUTOMATION__ = {
     }
     selectPrimByPath(path);
     return true;
+  },
+  setChangeTints(groups: Array<{ paths: string[]; color: number }>): void {
+    state.viewport?.setChangeTints(groups);
   },
   onChange: onAutomationChange,
 };

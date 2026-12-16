@@ -15,6 +15,9 @@ import type {
   StageLoadRequest,
   StageLoadResult,
   StageSummary,
+  PrimStackEntry,
+  PropertyStackEntry,
+  UsedFile,
 } from "./types";
 import { WASM_BUILD_NAME } from "./generated/buildId";
 import { loadSelectedRuntime, parseRuntimeManifest, runtimePreference, type RuntimeManifest } from "./runtimeSelection";
@@ -335,6 +338,21 @@ export class UsdWebViewRuntime {
   getPrimAttributes(primPath: string): PrimAttribute[] {
     if (!this.bindings?.getPrimAttributes || !this.currentStagePath) return [];
     return this.bindings.getPrimAttributes(this.currentStagePath, primPath);
+  }
+
+  getPrimStack(primPath: string): PrimStackEntry[] {
+    if (!this.bindings?.getPrimStack || !this.currentStagePath) return [];
+    return this.bindings.getPrimStack(this.currentStagePath, primPath);
+  }
+
+  getPropertyStack(primPath: string, propertyName: string): PropertyStackEntry[] {
+    if (!this.bindings?.getPropertyStack || !this.currentStagePath) return [];
+    return this.bindings.getPropertyStack(this.currentStagePath, primPath, propertyName);
+  }
+
+  getUsedFiles(): UsedFile[] {
+    if (!this.bindings?.getUsedFiles || !this.currentStagePath) return [];
+    return this.bindings.getUsedFiles(this.currentStagePath);
   }
 
   setPrimAttribute(primPath: string, attrName: string, value: string): boolean {

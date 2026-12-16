@@ -856,6 +856,10 @@ export class ThreeViewport {
     return this.picking.pickPrim(clientX, clientY);
   }
 
+  setChangeTints(groups: Array<{ paths: string[]; color: number }>): void {
+    this.picking.setChangeTints(groups);
+  }
+
   setSelectedPrim(primPath: string | null): void {
     this.picking.setSelectedPrim(primPath);
     this.lighting.setSelectedLight(primPath);

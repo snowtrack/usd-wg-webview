@@ -65,6 +65,14 @@
 #include "pxr/usd/sdf/relationshipSpec.h"
 #include "pxr/usd/sdf/schema.h"
 #include "pxr/usd/sdf/usdzFileFormat.h"
+#include "pxr/usd/pcp/layerStack.h"
+#include "pxr/usd/pcp/node.h"
+#include "pxr/usd/pcp/primIndex.h"
+#include "pxr/usd/pcp/types.h"
+#include "pxr/usd/sdf/attributeSpec.h"
+#include "pxr/usd/sdf/layerUtils.h"
+#include "pxr/usd/sdf/payload.h"
+#include "pxr/usd/sdf/reference.h"
 #include "pxr/base/vt/dictionary.h"
 #include "pxr/usd/sdf/usdzResolver.h"
 #include "pxr/usd/usd/attribute.h"
@@ -334,6 +342,9 @@ emscripten::val GetStageCameras(const std::string& path);
 emscripten::val SampleStageCamera(const std::string& path, const std::string& cameraPath, double timeCode);
 emscripten::val GetSceneGraph(const std::string& path);
 emscripten::val GetPrimAttributes(const std::string& stagePath, const std::string& primPath);
+emscripten::val GetUsedFiles(const std::string& stagePath);
+emscripten::val GetPrimStack(const std::string& stagePath, const std::string& primPath);
+emscripten::val GetPropertyStack(const std::string& stagePath, const std::string& primPath, const std::string& propertyName);
 bool SetPrimAttribute(
     const std::string& stagePath,
     const std::string& primPath,

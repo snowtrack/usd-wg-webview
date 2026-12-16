@@ -1,5 +1,5 @@
-const _wasmBuildId = "wasm32-c6548df80b9a"; // stamped by tools/native-build/stamp-build.mjs
-const _wrapperBuildId = "wasm32-c6548df80b9a";
+const _wasmBuildId = "wasm32-7a2f0f23e392"; // stamped by tools/native-build/stamp-build.mjs
+const _wrapperBuildId = "wasm32-7a2f0f23e392";
 
 function normalizePath(path) {
   return `/${String(path).replace(/^\/+/, "")}`;
@@ -210,6 +210,15 @@ window.UsdWebViewBindings = {
       },
       getPrimAttributes(stagePath, primPath) {
         return module.GetPrimAttributes(normalizePath(stagePath), primPath);
+      },
+      getPrimStack(stagePath, primPath) {
+        return module.GetPrimStack(normalizePath(stagePath), primPath);
+      },
+      getPropertyStack(stagePath, primPath, propertyName) {
+        return module.GetPropertyStack(normalizePath(stagePath), primPath, propertyName);
+      },
+      getUsedFiles(stagePath) {
+        return module.GetUsedFiles(normalizePath(stagePath));
       },
       setPrimAttribute(stagePath, primPath, attrName, value) {
         return module.SetPrimAttribute(normalizePath(stagePath), primPath, attrName, value);

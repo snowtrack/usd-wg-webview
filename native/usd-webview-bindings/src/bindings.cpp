@@ -45,6 +45,9 @@ EMSCRIPTEN_BINDINGS(usdWebViewBindings)
     emscripten::function("GetStageCameras", &GetStageCameras);
     emscripten::function("SampleStageCamera", &SampleStageCamera);
     emscripten::function("GetPrimAttributes", &GetPrimAttributes);
+    emscripten::function("GetUsedFiles", &GetUsedFiles);
+    emscripten::function("GetPrimStack", &GetPrimStack);
+    emscripten::function("GetPropertyStack", &GetPropertyStack);
     emscripten::function("SetPrimAttribute", &SetPrimAttribute);
     emscripten::function("ExtractStageEnvironment", &ExtractStageEnvironment);
     emscripten::function("ExtractStageLights", &ExtractStageLights);
