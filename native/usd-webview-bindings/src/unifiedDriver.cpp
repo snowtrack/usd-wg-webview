@@ -692,9 +692,9 @@ private:
             entry.set("normals", _Float32Array(normals));
         }
 
-        // UVs (primvars:st), same corner stream.
+        // UVs (primvars:st or the first texCoord2f[] primvar), same corner stream.
         std::vector<float> uvs;
-        UsdGeomPrimvar stPrimvar = primvarsApi.GetPrimvar(TfToken("st"));
+        UsdGeomPrimvar stPrimvar = _GetUvPrimvar(primvarsApi);
         if (stPrimvar &&
             _ExpandPrimvarToCorners<GfVec2f>(
                 stPrimvar, *topo, triangleOrder, timeCode, 2, &uvs)) {

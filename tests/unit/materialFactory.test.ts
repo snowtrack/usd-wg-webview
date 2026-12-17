@@ -1,5 +1,7 @@
+import { MeshPhysicalMaterial, Texture } from "three";
 import { describe, expect, it } from "vitest";
 import { materialXUsesExrImages, prepareMaterialXForThree } from "../../src/viewer/materialXCompatibility";
+import { setTextureChannelNode } from "../../src/viewer/TextureCache";
 
 describe("prepareMaterialXForThree", () => {
   it("drops standard_surface coat_color because Three tints base albedo with it", () => {
@@ -65,5 +67,72 @@ describe("materialXUsesExrImages", () => {
 </materialx>`;
 
     expect(materialXUsesExrImages(input)).toBe(false);
+  });
+});
+
+describe("setTextureChannelNode", () => {
+  const record = (material: MeshPhysicalMaterial) => material as unknown as Record<string, unknown>;
+
+  it("reads roughness from the channel the USD material names", () => {
+    const material = new MeshPhysicalMaterial();
+    material.roughnessMap = new Texture();
+
+    setTextureChannelNode(material, "roughnessMap", "b");
+
+    expect(record(material).roughnessNode).toMatchObject({
+      components: "z",
+      node: { isMaterialReferenceNode: true, property: "roughnessMap" },
+    });
+    expect(record(material).roughnessNodeChannel).toBe("b");
+  });
+
+  it("reads opacity from the alpha channel", () => {
+    const material = new MeshPhysicalMaterial();
+    material.alphaMap = new Texture();
+
+    setTextureChannelNode(material, "alphaMap", "a");
+
+    expect(record(material).opacityNode).toMatchObject({ components: "w" });
+  });
+
+  it("gives materials that differ only in channel different cache properties", () => {
+    const redRoughness = new MeshPhysicalMaterial();
+    const greenRoughness = new MeshPhysicalMaterial();
+    redRoughness.roughnessMap = new Texture();
+    greenRoughness.roughnessMap = new Texture();
+
+    setTextureChannelNode(redRoughness, "roughnessMap", "r");
+    setTextureChannelNode(greenRoughness, "roughnessMap", "g");
+
+    expect(record(redRoughness).roughnessNodeChannel).not.toBe(record(greenRoughness).roughnessNodeChannel);
+  });
+
+  it("clears the node for an rgb output, a missing map or a colour slot", () => {
+    const material = new MeshPhysicalMaterial();
+    material.metalnessMap = new Texture();
+    setTextureChannelNode(material, "metalnessMap", "r");
+
+    setTextureChannelNode(material, "metalnessMap", "rgb");
+    expect(record(material).metalnessNode).toBeNull();
+    expect(record(material).metalnessNodeChannel).toBe("");
+
+    setTextureChannelNode(material, "roughnessMap", "r");
+    expect(record(material).roughnessNode).toBeNull();
+
+    setTextureChannelNode(material, "map", "r");
+    expect(record(material).mapNode).toBeUndefined();
+  });
+
+  it("marks the material for a rebuild only when the channel changes", () => {
+    const material = new MeshPhysicalMaterial();
+    material.roughnessMap = new Texture();
+    setTextureChannelNode(material, "roughnessMap", "r");
+    const version = material.version;
+
+    setTextureChannelNode(material, "roughnessMap", "r");
+    expect(material.version).toBe(version);
+
+    setTextureChannelNode(material, "roughnessMap", "b");
+    expect(material.version).toBe(version + 1);
   });
 });

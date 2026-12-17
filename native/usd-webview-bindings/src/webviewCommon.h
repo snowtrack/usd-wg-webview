@@ -299,6 +299,7 @@ emscripten::val _ExtractStageLights(const UsdStageRefPtr& stage, UsdTimeCode tim
 // --- meshExtraction.cpp -----------------------------------------------------
 
 VtArray<GfVec3f> _GetMeshPointsAsFloat(const UsdGeomMesh& mesh, UsdTimeCode timeCode);
+UsdGeomPrimvar _GetUvPrimvar(const UsdGeomPrimvarsAPI& primvarsApi);
 bool _ExtractMeshPayload(
     const UsdGeomMesh& mesh,
     MeshPayload* payload,

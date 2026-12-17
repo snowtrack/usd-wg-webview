@@ -31,6 +31,23 @@ _GetUvForFaceVertex(
     return false;
 }
 
+// The UV set: primvars:st, else the first texCoord2f[] primvar (Blender
+// exports primvars:UVW). A mesh with several UV sets gets the first one.
+UsdGeomPrimvar
+_GetUvPrimvar(const UsdGeomPrimvarsAPI& primvarsApi)
+{
+    UsdGeomPrimvar st = primvarsApi.GetPrimvar(TfToken("st"));
+    if (st && st.HasValue()) {
+        return st;
+    }
+    for (const UsdGeomPrimvar& primvar : primvarsApi.GetPrimvarsWithValues()) {
+        if (primvar.GetTypeName() == SdfValueTypeNames->TexCoord2fArray) {
+            return primvar;
+        }
+    }
+    return UsdGeomPrimvar();
+}
+
 // Read mesh points, converting half-precision (point3h[]) to float if needed.
 VtArray<GfVec3f>
 _GetMeshPointsAsFloat(const UsdGeomMesh& mesh, UsdTimeCode timeCode)
@@ -112,7 +129,7 @@ _ExtractMeshPayload(
 
     VtArray<GfVec2f> uvValues;
     TfToken uvInterpolation;
-    UsdGeomPrimvar stPrimvar = UsdGeomPrimvarsAPI(mesh).GetPrimvar(TfToken("st"));
+    UsdGeomPrimvar stPrimvar = _GetUvPrimvar(UsdGeomPrimvarsAPI(mesh));
     const bool hasUvValues =
         stPrimvar &&
         stPrimvar.ComputeFlattened(&uvValues) &&

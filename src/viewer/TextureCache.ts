@@ -11,7 +11,49 @@ import {
   TextureLoader,
 } from "three";
 import { EXRLoader } from "three/examples/jsm/loaders/EXRLoader.js";
+import { materialReference } from "three/tsl";
+import type { TextureNode } from "three/webgpu";
 import type { RenderableMaterial, RenderableTexture } from "../usd/types";
+
+// three.js reads roughness from G, metalness from B and, in node materials,
+// opacity from R. A USD material names the channel it reads (r, g, b, a).
+// The node replaces the scalar factor, which MaterialFactory sets to 1 for a
+// textured input.
+const CHANNEL_NODES: Partial<Record<string, string>> = {
+  roughnessMap: "roughnessNode",
+  metalnessMap: "metalnessNode",
+  alphaMap: "opacityNode",
+};
+
+// Makes the material read the given channel of the texture in the slot.
+// A node object does not change the renderer's program cache key, so a
+// string property beside it does: materials that differ only in channel
+// then get their own programs.
+export function setTextureChannelNode(
+  material: MeshPhysicalMaterial,
+  slot: string,
+  channel: string | undefined
+): void {
+  const nodeName = CHANNEL_NODES[slot];
+  if (!nodeName) {
+    return;
+  }
+  const record = material as unknown as Record<string, unknown>;
+  const map = record[slot];
+  const readsChannel =
+    channel !== undefined && /^[rgba]$/.test(channel) && map instanceof Texture;
+  // A material reference, not texture(map): materials that share a program
+  // must each sample their own map.
+  record[nodeName] = readsChannel
+    ? (materialReference(slot, "texture") as unknown as TextureNode)[channel as "r" | "g" | "b" | "a"]
+    : null;
+  const channelKey = `${nodeName}Channel`;
+  const nextChannel = readsChannel ? channel : "";
+  if (record[channelKey] !== nextChannel) {
+    record[channelKey] = nextChannel;
+    material.needsUpdate = true;
+  }
+}
 
 export class TextureCache {
   getTrackedTextures(): Iterable<Texture> {
@@ -71,6 +113,7 @@ export class TextureCache {
       }
       if (previous) {
         materialRecord[slot as string] = null;
+        setTextureChannelNode(material, slot as string, undefined);
         material.needsUpdate = true;
       }
       return Promise.resolve();
@@ -82,6 +125,7 @@ export class TextureCache {
       previous.name === asset.path;
 
     if (userData[textureKey] === asset.path && hasExpectedTexture) {
+      setTextureChannelNode(material, slot as string, asset.channel);
       return Promise.resolve();
     }
 
@@ -114,6 +158,7 @@ export class TextureCache {
         this.managedTextures.delete(nextPrevious);
       }
       materialRecord[slot as string] = texture;
+      setTextureChannelNode(material, slot as string, asset.channel);
       material.needsUpdate = true;
     });
   }
@@ -178,6 +223,9 @@ export class TextureCache {
         texture.dispose();
         this.managedTextures.delete(texture);
         materialRecord[slot] = null;
+        if (material instanceof MeshPhysicalMaterial) {
+          setTextureChannelNode(material, slot, undefined);
+        }
       }
     }
   }

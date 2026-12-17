@@ -531,7 +531,28 @@ GetSceneGraph(const std::string& path)
         item.set("depth", static_cast<int>(prim.GetPath().GetPathElementCount()) - 1);
         item.set("isActive", prim.IsActive());
         item.set("hasChildren", children.begin() != children.end());
-        item.set("hasVariantSets", !prim.GetVariantSets().GetNames().empty());
+        const UsdVariantSets variantSets = prim.GetVariantSets();
+        const std::vector<std::string> variantSetNames = variantSets.GetNames();
+        item.set("hasVariantSets", !variantSetNames.empty());
+        // The options and the current selection of each set, so a scene graph
+        // row can show a variant drop-down without one more call per prim.
+        if (!variantSetNames.empty()) {
+            emscripten::val sets = emscripten::val::array();
+            for (size_t setIndex = 0; setIndex < variantSetNames.size(); ++setIndex) {
+                const UsdVariantSet vs = variantSets.GetVariantSet(variantSetNames[setIndex]);
+                const std::vector<std::string> variantNames = vs.GetVariantNames();
+                emscripten::val options = emscripten::val::array();
+                for (size_t i = 0; i < variantNames.size(); ++i) {
+                    options.set(i, variantNames[i]);
+                }
+                emscripten::val setEntry = emscripten::val::object();
+                setEntry.set("name", variantSetNames[setIndex]);
+                setEntry.set("selection", vs.GetVariantSelection());
+                setEntry.set("options", options);
+                sets.set(setIndex, setEntry);
+            }
+            item.set("variantSets", sets);
+        }
         item.set("hasPayloads", prim.HasPayload());
         item.set("isPayloadLoaded", prim.IsLoaded());
         result.set(index++, item);

@@ -1019,25 +1019,31 @@ _GetInputColor(const UsdShadeShader& shader, const TfToken& name, GfVec3f* value
     return input && input.Get(value);
 }
 
+// Follows connections through NodeGraph outputs to the texture shader output.
+// *channel is that output's name: r, g, b, a or rgb.
 bool
-_GetConnectedTexturePath(const UsdShadeShader& shader, const TfToken& name, std::string* path)
+_GetConnectedTexturePath(
+    const UsdShadeShader& shader,
+    const TfToken& name,
+    std::string* path,
+    std::string* channel)
 {
     UsdShadeInput input = shader.GetInput(name);
     if (!input) {
         return false;
     }
 
-    UsdShadeConnectableAPI source;
-    TfToken sourceName;
-    UsdShadeAttributeType sourceType;
-    if (!input.GetConnectedSource(&source, &sourceName, &sourceType)) {
+    const UsdShadeAttributeVector sources =
+        input.GetValueProducingAttributes(/*shaderOutputsOnly=*/true);
+    if (sources.empty()) {
         return false;
     }
 
-    UsdShadeShader textureShader(source.GetPrim());
+    UsdShadeShader textureShader(sources[0].GetPrim());
     if (!textureShader) {
         return false;
     }
+    *channel = UsdShadeOutput(sources[0]).GetBaseName().GetString();
 
     SdfAssetPath filePath;
     UsdShadeInput fileInput = textureShader.GetInput(TfToken("file"));
@@ -1129,13 +1135,20 @@ _GetAuthoredInputColor(const UsdPrim& prim, const TfToken& name, GfVec3f* value)
 }
 
 bool
-_GetAuthoredConnectedTexturePath(const UsdPrim& shaderPrim, const TfToken& name, std::string* path)
+_GetAuthoredConnectedTexturePath(
+    const UsdPrim& shaderPrim,
+    const TfToken& name,
+    std::string* path,
+    std::string* channel)
 {
-    UsdPrim texturePrim =
-        _GetConnectedSourcePrim(shaderPrim.GetAttribute(TfToken("inputs:" + name.GetString())));
+    const UsdAttribute input = shaderPrim.GetAttribute(TfToken("inputs:" + name.GetString()));
+    UsdPrim texturePrim = _GetConnectedSourcePrim(input);
     if (!texturePrim) {
         return false;
     }
+    SdfPathVector connections;
+    input.GetConnections(&connections);
+    *channel = TfStringGetSuffix(connections[0].GetName(), ':');
 
     SdfAssetPath filePath;
     if (!texturePrim.GetAttribute(TfToken("inputs:file")).Get(&filePath)) {
@@ -1156,14 +1169,35 @@ _TryExtractTexture(
     const std::string& packageRootPath)
 {
     std::string texturePath;
-    if ((shader && _GetConnectedTexturePath(shader, inputName, &texturePath)) ||
-        _GetAuthoredConnectedTexturePath(shaderPrim, inputName, &texturePath)) {
+    std::string channel;
+    if ((shader && _GetConnectedTexturePath(shader, inputName, &texturePath, &channel)) ||
+        _GetAuthoredConnectedTexturePath(shaderPrim, inputName, &texturePath, &channel)) {
         emscripten::val texture = _ReadTextureAsset(texturePath, packageRootPath);
         if (!texture["data"].isUndefined()) {
+            texture.set("channel", channel);
             return texture;
         }
     }
     return emscripten::val::undefined();
+}
+
+// Adds the prim the input connects to (one hop) and the shader behind any
+// NodeGraph outputs on the way, so a normal map behind a NodeGraph still
+// counts as a non-colour texture.
+void
+_InsertConnectedSourcePaths(
+    const UsdAttribute& input,
+    std::unordered_set<std::string>* paths)
+{
+    UsdPrim source = _GetConnectedSourcePrim(input);
+    if (!source) {
+        return;
+    }
+    paths->insert(source.GetPath().GetString());
+    for (const UsdAttribute& output :
+         UsdShadeInput(input).GetValueProducingAttributes(/*shaderOutputsOnly=*/true)) {
+        paths->insert(output.GetPrim().GetPath().GetString());
+    }
 }
 
 // Scans material prim descendants for texture-producing shaders and maps each
@@ -1193,18 +1227,14 @@ _ExtractTexturesFromShaderDescendants(
     std::unordered_set<std::string> colorTexturePaths;
     for (const UsdPrim& shaderPrim : UsdPrimRange(root)) {
         for (const char* inputName : kNonColorInputs) {
-            UsdPrim source = _GetConnectedSourcePrim(
-                shaderPrim.GetAttribute(TfToken(std::string("inputs:") + inputName)));
-            if (source) {
-                nonColorTexturePaths.insert(source.GetPath().GetString());
-            }
+            _InsertConnectedSourcePaths(
+                shaderPrim.GetAttribute(TfToken(std::string("inputs:") + inputName)),
+                &nonColorTexturePaths);
         }
         for (const char* inputName : kColorInputs) {
-            UsdPrim source = _GetConnectedSourcePrim(
-                shaderPrim.GetAttribute(TfToken(std::string("inputs:") + inputName)));
-            if (source) {
-                colorTexturePaths.insert(source.GetPath().GetString());
-            }
+            _InsertConnectedSourcePaths(
+                shaderPrim.GetAttribute(TfToken(std::string("inputs:") + inputName)),
+                &colorTexturePaths);
         }
     }
 
@@ -1430,8 +1460,13 @@ _ExtractMaterial(
     for (const auto& slot : kTextureSlots) {
         emscripten::val texture = _TryExtractTexture(
             shader, shaderPrim, TfToken(slot.inputName), packageRootPath);
+        const UsdAttribute input =
+            shaderPrim.GetAttribute(TfToken(std::string("inputs:") + slot.inputName));
         if (!texture.isUndefined()) {
             materialValue.set(slot.resultKey, texture);
+        } else if (input && input.HasAuthoredValue() && !input.HasAuthoredConnections()) {
+            // A constant input wins over a file-name guess from the descendant scan.
+            materialValue.delete_(slot.resultKey);
         }
     }
 

@@ -103,6 +103,8 @@ export type RenderableTexture = {
   path: string;
   mimeType: string;
   data: Uint8Array;
+  // The UsdUVTexture output the material reads: r, g, b, a or rgb.
+  channel?: string;
 };
 
 export type RenderableMaterialX = RenderableTexture & {
@@ -253,8 +255,16 @@ export type SceneGraphPrim = {
   isActive: boolean;
   hasChildren: boolean;
   hasVariantSets?: boolean;
+  /** Only on a prim with variant sets. */
+  variantSets?: SceneGraphVariantSet[];
   hasPayloads?: boolean;
   isPayloadLoaded?: boolean;
+};
+
+export type SceneGraphVariantSet = {
+  name: string;
+  selection: string;
+  options: string[];
 };
 
 export type StageCamera = { path: string; name: string };
