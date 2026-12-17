@@ -288,6 +288,8 @@ export type PrimStackEntry = {
   layerIdentifier: string;
   specPath: string;
   propertyNames: string[];
+  specifier: "def" | "over" | "class";
+  typeName: string;
 };
 
 /** One property spec of a property, strongest first. `wins` marks the spec USD takes the value from. */

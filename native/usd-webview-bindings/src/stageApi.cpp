@@ -978,7 +978,7 @@ GetUsedFiles(const std::string& stagePath)
             _AddUsedFile(result, seen, layer, assetPath, "Sublayer");
         }
         layer->Traverse(SdfPath::AbsoluteRootPath(), [&](const SdfPath& path) {
-            const SdfPrimSpecHandle prim = TfDynamic_cast<SdfPrimSpecHandle>(layer->GetObjectAtPath(path));
+            const SdfPrimSpecHandle prim = layer->GetPrimAtPath(path);
             if (!prim) {
                 return;
             }

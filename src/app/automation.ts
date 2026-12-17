@@ -52,6 +52,7 @@ export type AutomationApi = {
   getPropertyStack(primPath: string, propertyName: string): PropertyStackEntry[];
   getSelectedPrim(): string | null;
   selectPrim(path: string | null): boolean;
+  framePrim(path: string): void;
   setChangeTints(groups: Array<{ paths: string[]; color: number }>): void;
   onChange(listener: (change: AutomationChange) => void): () => void;
 };
@@ -269,6 +270,9 @@ window.__USD_WEBVIEW_AUTOMATION__ = {
     }
     selectPrimByPath(path);
     return true;
+  },
+  framePrim(path: string): void {
+    state.viewport?.framePrim(path);
   },
   setChangeTints(groups: Array<{ paths: string[]; color: number }>): void {
     state.viewport?.setChangeTints(groups);
