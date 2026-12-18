@@ -5,7 +5,6 @@
 // unchanged from the pre-split single-class implementation.
 
 import {
-  AxesHelper,
   Box3,
   Color,
   type ColorSpace,
@@ -26,6 +25,7 @@ import {
 import type { WebGPURenderer } from "three/webgpu";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { PrimTransform, RenderableMesh, RenderableGaussianSplat, RenderableLight, RenderableTexture, StageSummary, StageCameraSample } from "../usd/types";
+import { AxisGizmo } from "./AxisGizmo";
 import { GaussianSplatRenderer, type SplatViewOptions } from "./GaussianSplatRenderer";
 import {
   applyGeometryGroups,
@@ -95,7 +95,7 @@ export class ThreeViewport {
   private readonly defaultBackground = new Color(0x181d21);
   private readonly ctx: ViewportContext;
   private readonly stageRoot = new Group();
-  private readonly axesHelper = new AxesHelper(1.25);
+  private readonly axisGizmo: AxisGizmo;
   private readonly meshByPath = new Map<string, Mesh>();
   private readonly pathByMesh = new Map<Mesh, string>();
   private readonly splatRenderer: GaussianSplatRenderer;
@@ -144,6 +144,7 @@ export class ThreeViewport {
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.host.appendChild(renderer.domElement);
+    this.axisGizmo = new AxisGizmo(this.host);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -159,7 +160,6 @@ export class ThreeViewport {
 
     this.stageRoot.name = "USD Stage Root";
     scene.add(this.stageRoot);
-    scene.add(this.axesHelper);
 
     this.splatRenderer = new GaussianSplatRenderer(renderer, scene);
 
@@ -203,6 +203,7 @@ export class ThreeViewport {
       this.navigation.tickGameNavigation();
       this.navigation.tickFrameAnim();
       this.navigation.updateOrbitControls();
+      this.updateAxisGizmo();
       this.ctx.renderer.info.reset();
       this.splatRenderer.render(this.ctx.activeCamera);
       this.animationFrame = window.requestAnimationFrame(render);
@@ -269,6 +270,14 @@ export class ThreeViewport {
     return true;
   }
 
+  private updateAxisGizmo(): void {
+    this.stageRoot.updateMatrixWorld(true);
+    const stageToView = this.stageRoot.matrixWorld.clone();
+    if (this.normalizeStageToYUp && this.viewUpAxis === "z") stageToView.multiply(Z_UP_TO_Y_UP);
+    this.ctx.activeCamera.updateMatrixWorld(true);
+    this.axisGizmo.update(stageToView, this.ctx.activeCamera);
+  }
+
   getCameraState() {
     const camera = this.ctx.activeCamera;
     return {
@@ -288,6 +297,7 @@ export class ThreeViewport {
       this.navigation.updateOrbitControls();
       this.ctx.scene.updateMatrixWorld(true);
       this.ctx.activeCamera.updateMatrixWorld(true);
+      this.updateAxisGizmo();
       await this.splatRenderer.settle(this.ctx.activeCamera);
       await this.ctx.renderer.compileAsync(this.stageRoot, this.ctx.activeCamera, this.ctx.scene);
       for (let pass = 0; pass < passes; pass += 1) {
@@ -312,6 +322,7 @@ export class ThreeViewport {
     this.ctx.renderer.dispose();
     this.ctx.renderer.domElement.remove();
     this.cameraGateElement.remove();
+    this.axisGizmo.dispose();
   }
 
   renderStage(
@@ -363,7 +374,7 @@ export class ThreeViewport {
   }
 
   setAxesVisible(visible: boolean): void {
-    this.axesHelper.visible = visible;
+    this.axisGizmo.setVisible(visible);
   }
 
   isExperimentalMaterialXMode(): boolean {
