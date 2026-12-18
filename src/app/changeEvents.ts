@@ -1,6 +1,6 @@
 // What a host page can subscribe to through the automation object: the stage changed
-// (loaded, or edited by a variant or payload change) or the selected prim changed.
-export type AutomationChange = "stage" | "selection";
+// (loaded, or edited by a variant or payload change), the selected prim changed, or the user moved the camera.
+export type AutomationChange = "stage" | "selection" | "camera";
 
 const changeListeners = new Set<(change: AutomationChange) => void>();
 

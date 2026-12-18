@@ -40,6 +40,7 @@ import {
   viewportElement,
 } from "./dom";
 import { waitForUiPaint } from "./automation";
+import { notifyAutomationChange } from "./changeEvents";
 import { onTick } from "./animation";
 import { setStatus } from "./statusBar";
 import { collectRendererStats, getEffectiveUpAxis, renderStageSummary } from "./summaries";
@@ -271,6 +272,8 @@ for (const button of app.querySelectorAll<HTMLButtonElement>("[data-camera-speed
     applyNavigationOptions();
   });
 }
+
+viewportElement.addEventListener("camera-move", () => notifyAutomationChange("camera"));
 
 viewportElement.addEventListener("camera-speed-change", (event) => {
   state.gameCameraSpeed = (event as CustomEvent<{ speed: number }>).detail.speed;

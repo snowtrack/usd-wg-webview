@@ -137,11 +137,12 @@ export function getEffectiveUpAxis(stageUpAxis?: string | null): ViewUpAxis {
 }
 
 export function normalizeUpAxis(axis?: string | null): ViewUpAxis {
-  return axis?.toLowerCase() === "z" ? "z" : "y";
+  const lower = axis?.toLowerCase();
+  return lower === "z" || lower === "x" ? lower : "y";
 }
 
 export function formatUpAxis(axis: ViewUpAxis): string {
-  return axis === "z" ? "Z Up" : "Y Up";
+  return axis === "z" ? "Z Up" : axis === "x" ? "X Up" : "Y Up";
 }
 
 export function formatCount(value: number | undefined): string {

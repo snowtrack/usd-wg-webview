@@ -6,6 +6,9 @@ import { notifyAutomationChange, onAutomationChange, type AutomationChange } fro
 import { clearSelectedPrim, selectPrimByPath } from "./sceneGraphPanel";
 import type { PrimAttribute, PrimStackEntry, PropertyStackEntry, SceneGraphPrim, StageSummary, UsedFile } from "../usd/types";
 import { selectCamera } from "./cameras";
+import { applyUpAxisOptions } from "./menus";
+import type { UpAxisChoice } from "./appState";
+import type { CameraPose } from "../viewer/Navigation";
 import type { ReferenceCaptureOptions, ViewportDebugMaterialInfo } from "../viewer/ThreeViewport";
 import type { SplatViewOptions } from "../viewer/GaussianSplatRenderer";
 
@@ -32,6 +35,8 @@ export type AutomationApi = {
   setTime(timeCode: number): Promise<void>;
   selectCamera(path: string | null): Promise<boolean>;
   getCameraState(): ReturnType<typeof state.viewport.getCameraState>;
+  setEditorCameraPose(pose: CameraPose): void;
+  setUpAxis(choice: UpAxisChoice): void;
   setVariantSelection(
     primPath: string,
     variantSetName: string,
@@ -191,6 +196,13 @@ window.__USD_WEBVIEW_AUTOMATION__ = {
   },
   getCameraState() {
     return state.viewport.getCameraState();
+  },
+  setEditorCameraPose(pose: CameraPose) {
+    state.viewport?.setEditorCameraPose(pose);
+  },
+  setUpAxis(choice: UpAxisChoice) {
+    state.upAxisChoice = choice;
+    applyUpAxisOptions();
   },
   async setVariantSelection(
     primPath: string,

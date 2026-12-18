@@ -4,6 +4,7 @@
 // LightingRig, NavigationController, and PickingController. The public API is
 // unchanged from the pre-split single-class implementation.
 
+import { rotateUpVectorsToYUp } from "./upAxis";
 import {
   Box3,
   Color,
@@ -48,7 +49,7 @@ import type { ViewportContext } from "./viewerContext";
 import { collectResourceMetrics } from "./resourceMetrics";
 
 export type { NavigationMode } from "./Navigation";
-export type ViewUpAxis = "y" | "z";
+export type ViewUpAxis = "x" | "y" | "z";
 export type ReferenceCaptureOptions = {
   camera?: CameraPose;
   environmentRotationDegrees?: number;
@@ -90,6 +91,8 @@ export type ViewportDebugMaterialInfo = {
 const IDENTITY_MATRIX = new Matrix4();
 const Z_UP_TO_Y_UP = new Matrix4().makeRotationX(-Math.PI / 2);
 const Y_UP_TO_Z_UP = new Matrix4().makeRotationX(Math.PI / 2);
+const X_UP_TO_Y_UP = new Matrix4().makeRotationZ(Math.PI / 2);
+const Y_UP_TO_X_UP = new Matrix4().makeRotationZ(-Math.PI / 2);
 
 export class ThreeViewport {
   private readonly defaultBackground = new Color(0x181d21);
@@ -119,6 +122,7 @@ export class ThreeViewport {
   private readonly materials: MaterialFactory;
   private readonly lighting: LightingRig;
   private readonly navigation: NavigationController;
+  private applyingCameraPose = false;
   private readonly picking: PickingController;
   private readonly stageCamera = new StageCameraView();
   private stageCameraSample: StageCameraSample | null = null;
@@ -149,6 +153,10 @@ export class ThreeViewport {
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
+    // A page that mirrors the camera listens for this. A pose set from code does not send it, so two mirrored pages do not echo.
+    controls.addEventListener("change", () => {
+      if (!this.applyingCameraPose) host.dispatchEvent(new CustomEvent("camera-move"));
+    });
 
     this.ctx = { host, camera, activeCamera: camera, scene, stageRoot: this.stageRoot, renderer, controls };
 
@@ -259,7 +267,7 @@ export class ThreeViewport {
     if (!this.stageCameraSample) return true;
     this.stageRoot.updateMatrixWorld(true);
     const stageToView = this.stageRoot.matrixWorld.clone();
-    if (this.normalizeStageToYUp && this.viewUpAxis === "z") stageToView.multiply(Z_UP_TO_Y_UP);
+    if (this.normalizeStageToYUp && this.viewUpAxis !== "y") stageToView.multiply(this.viewUpAxis === "x" ? X_UP_TO_Y_UP : Z_UP_TO_Y_UP);
     if (!this.stageCamera.update(this.stageCameraSample, this.host.clientWidth, this.host.clientHeight, stageToView)) return false;
     this.ctx.activeCamera = this.stageCamera.camera;
     const gate = this.stageCamera.gate!;
@@ -273,7 +281,7 @@ export class ThreeViewport {
   private updateAxisGizmo(): void {
     this.stageRoot.updateMatrixWorld(true);
     const stageToView = this.stageRoot.matrixWorld.clone();
-    if (this.normalizeStageToYUp && this.viewUpAxis === "z") stageToView.multiply(Z_UP_TO_Y_UP);
+    if (this.normalizeStageToYUp && this.viewUpAxis !== "y") stageToView.multiply(this.viewUpAxis === "x" ? X_UP_TO_Y_UP : Z_UP_TO_Y_UP);
     this.ctx.activeCamera.updateMatrixWorld(true);
     this.axisGizmo.update(stageToView, this.ctx.activeCamera);
   }
@@ -290,6 +298,16 @@ export class ThreeViewport {
       editorPosition: this.ctx.camera.position.toArray(), editorTarget: this.ctx.controls.target.toArray(),
       navigationEnabled: this.ctx.controls.enabled,
     };
+  }
+
+  /** Puts the editor camera on a pose, for example the pose of another viewport. */
+  setEditorCameraPose(pose: CameraPose): void {
+    this.applyingCameraPose = true;
+    try {
+      this.navigation.setCameraPose(pose);
+    } finally {
+      this.applyingCameraPose = false;
+    }
   }
 
   renderForCapture(passes = 3): Promise<void> {
@@ -758,7 +776,7 @@ export class ThreeViewport {
     this.stageRoot.rotation.set(
       this.viewUpAxis === "z" && !this.normalizeStageToYUp ? -Math.PI / 2 : 0,
       0,
-      0
+      this.viewUpAxis === "x" && !this.normalizeStageToYUp ? Math.PI / 2 : 0
     );
     this.lighting.setViewUpAxis(this.viewUpAxis);
     this.splatRenderer?.setViewUpAxis(this.viewUpAxis);
@@ -767,15 +785,15 @@ export class ThreeViewport {
   }
 
   private toRenderCoordinateSpace(renderable: RenderableMesh): RenderableMesh {
-    if (!this.normalizeStageToYUp || this.viewUpAxis !== "z") {
+    if (!this.normalizeStageToYUp || this.viewUpAxis === "y") {
       return renderable;
     }
 
     const normalized = {
       ...renderable,
-      points: rotateZUpVectorsToYUp(renderable.points),
+      points: rotateUpVectorsToYUp(renderable.points, this.viewUpAxis),
       normals: renderable.normals
-        ? rotateZUpVectorsToYUp(renderable.normals)
+        ? rotateUpVectorsToYUp(renderable.normals, this.viewUpAxis)
         : undefined,
     };
     return this.bakeRenderableTransformForReferenceCapture(normalized);
@@ -801,8 +819,8 @@ export class ThreeViewport {
     const matrix = new Matrix4();
     matrix.set(...(values as Parameters<typeof matrix.set>));
     matrix.transpose();
-    if (this.normalizeStageToYUp && this.viewUpAxis === "z") {
-      matrix.premultiply(Z_UP_TO_Y_UP).multiply(Y_UP_TO_Z_UP);
+    if (this.normalizeStageToYUp && this.viewUpAxis !== "y") {
+      matrix.premultiply(this.viewUpAxis === "x" ? X_UP_TO_Y_UP : Z_UP_TO_Y_UP).multiply(this.viewUpAxis === "x" ? Y_UP_TO_X_UP : Y_UP_TO_Z_UP);
     }
     return matrix;
   }
@@ -921,20 +939,11 @@ export class ThreeViewport {
   }
 
   private frameStage(): void {
+    this.stageRoot.updateMatrixWorld(true);
     const box = new Box3().setFromObject(this.stageRoot);
     if (box.isEmpty()) return;
     this.navigation.animateToBox(box, false);
   }
-}
-
-function rotateZUpVectorsToYUp(values: ArrayLike<number>): Float32Array {
-  const transformed = new Float32Array(values.length);
-  for (let index = 0; index + 2 < values.length; index += 3) {
-    transformed[index] = values[index];
-    transformed[index + 1] = values[index + 2];
-    transformed[index + 2] = -values[index + 1];
-  }
-  return transformed;
 }
 
 function transformPoints(values: ArrayLike<number>, matrix: Matrix4): Float32Array {

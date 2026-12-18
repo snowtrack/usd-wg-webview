@@ -201,8 +201,8 @@ export class LightingRig {
     }
   }
 
-  setViewUpAxis(axis: "y" | "z"): void {
-    this.stageLightGroup.rotation.set(axis === "z" ? -Math.PI / 2 : 0, 0, 0);
+  setViewUpAxis(axis: "x" | "y" | "z"): void {
+    this.stageLightGroup.rotation.set(axis === "z" ? -Math.PI / 2 : 0, 0, axis === "x" ? Math.PI / 2 : 0);
     this.helperGroup.rotation.set(0, 0, 0);
     this.refreshLightGizmos();
   }

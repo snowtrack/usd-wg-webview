@@ -51,6 +51,7 @@ app.innerHTML = `
                 <ul class="menu-dropdown menu-submenu-dropdown">
                   <li><button class="menu-option" data-up-axis="stage">From Stage</button></li>
                   <li class="menu-separator" role="separator"></li>
+                  <li><button class="menu-option" data-up-axis="x">X Up</button></li>
                   <li><button class="menu-option" data-up-axis="y">Y Up</button></li>
                   <li><button class="menu-option" data-up-axis="z">Z Up</button></li>
                 </ul>
